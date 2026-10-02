@@ -1,0 +1,431 @@
+openapi: 3.1.0
+info:
+  title: home-backend API
+  description: High-performance, modular Go webserver hosting multi-service APIs with PocketBase DB integration.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+paths:
+  /:
+    get:
+      summary: Root Service Discovery
+      description: Returns server operational status and a directory of currently registered API services.
+      operationId: getRootDiscovery
+      tags:
+        - Discovery
+      responses:
+        '200':
+          description: Server status and registered services
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/X-Request-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RootDiscoveryResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /healthz:
+    get:
+      summary: Liveness Probe
+      description: Lightweight liveness endpoint for Docker, Kubernetes, and load balancers.
+      operationId: getLiveness
+      tags:
+        - Health
+      responses:
+        '200':
+          description: Service is alive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProbeResponse'
+                example:
+                  status: up
+
+  /readyz:
+    get:
+      summary: Readiness Probe
+      description: Lightweight readiness endpoint to check if the server is accepting traffic.
+      operationId: getReadiness
+      tags:
+        - Health
+      responses:
+        '200':
+          description: Service is ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProbeResponse'
+                example:
+                  status: ready
+
+  /api/v1/health:
+    get:
+      summary: Detailed Health & Telemetry
+      description: Returns uptime, Go runtime memory allocations, goroutine count, and registered service count.
+      operationId: getDetailedHealth
+      tags:
+        - Health
+      responses:
+        '200':
+          description: Detailed health metrics
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/X-Request-ID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/wealth-manager/portfolio:
+    get:
+      summary: Get Complete Wealth Portfolio
+      description: Returns all bank accounts, salaries, credit cards, investments with transactions, loans with repayments, and snapshots in a single bundle.
+      operationId: getWealthPortfolio
+      tags:
+        - Wealth Manager
+      responses:
+        '200':
+          description: Portfolio bundle retrieved successfully
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/X-Request-ID'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/PortfolioBundle'
+        '503':
+          $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/wealth-manager/quotes:
+    get:
+      summary: Fetch Market Price or NAV
+      description: Automatically fetches current price or NAV for an Indian Mutual Fund scheme code or equity ticker via Yahoo Finance.
+      operationId: getMarketQuote
+      tags:
+        - Wealth Manager
+      parameters:
+        - name: ticker
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Mutual fund scheme code (e.g. 120503) or ticker symbol (e.g. AAPL, RELIANCE.NS)
+      responses:
+        '200':
+          description: Quote retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/QuoteResponse'
+        '404':
+          description: Quote not found
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/v1/wealth-manager/migrate:
+    post:
+      summary: One-Click Portfolio Migration
+      description: Batch-seeds existing local data into PocketBase collections with synthesized initial transactions.
+      operationId: migrateWealthData
+      tags:
+        - Wealth Manager
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MigrateRequest'
+      responses:
+        '200':
+          description: Migration successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /openapi.yaml:
+    get:
+      summary: OpenAPI Specification
+      description: Raw OpenAPI 3.1.0 specification in YAML format.
+      operationId: getOpenAPISpec
+      tags:
+        - Documentation
+      responses:
+        '200':
+          description: OpenAPI specification file
+          content:
+            application/yaml:
+              schema:
+                type: string
+
+  /docs:
+    get:
+      summary: Interactive API Documentation
+      description: Scalar interactive documentation UI.
+      operationId: getDocsUI
+      tags:
+        - Documentation
+      responses:
+        '200':
+          description: HTML API documentation
+          content:
+            text/html:
+              schema:
+                type: string
+
+components:
+  headers:
+    X-Request-ID:
+      description: Unique identifier for request tracing
+      schema:
+        type: string
+        example: 4eb810226d1ae63dfc649629
+
+  responses:
+    TooManyRequests:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error: Rate limit exceeded. Please try again later.
+
+    InternalServerError:
+      description: Unhandled internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error: Internal Server Error
+
+  schemas:
+    ProbeResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          example: up
+
+    ErrorResponse:
+      type: object
+      required:
+        - success
+        - error
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: string
+          example: Error message
+
+    ServiceSummary:
+      type: object
+      required:
+        - name
+        - version
+      properties:
+        name:
+          type: string
+          example: health
+        version:
+          type: string
+          example: v1
+
+    RootDiscoveryResponse:
+      type: object
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          required:
+            - server
+            - status
+            - env
+            - services
+          properties:
+            server:
+              type: string
+              example: home-backend
+            status:
+              type: string
+              example: running
+            env:
+              type: string
+              example: development
+            services:
+              type: array
+              items:
+                $ref: '#/components/schemas/ServiceSummary'
+            docs:
+              type: object
+              additionalProperties:
+                type: string
+              example:
+                health: /api/v1/health, /healthz, /readyz
+                wealth-manager: /api/v1/wealth-manager/portfolio
+
+    HealthData:
+      type: object
+      required:
+        - status
+        - uptime_seconds
+        - registered_services
+        - go_version
+        - goroutines
+        - memory_alloc_mb
+        - memory_total_mb
+        - memory_sys_mb
+      properties:
+        status:
+          type: string
+          example: healthy
+        uptime_seconds:
+          type: number
+          format: float
+          example: 42.12
+        registered_services:
+          type: integer
+          example: 2
+        go_version:
+          type: string
+          example: go1.27.1
+        goroutines:
+          type: integer
+          example: 6
+        memory_alloc_mb:
+          type: number
+          format: float
+          example: 0.52
+        memory_total_mb:
+          type: number
+          format: float
+          example: 0.52
+        memory_sys_mb:
+          type: number
+          format: float
+          example: 7.71
+
+    HealthResponse:
+      type: object
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          $ref: '#/components/schemas/HealthData'
+
+    PortfolioBundle:
+      type: object
+      properties:
+        bankAccounts:
+          type: array
+          items:
+            type: object
+        salaries:
+          type: array
+          items:
+            type: object
+        creditCards:
+          type: array
+          items:
+            type: object
+        investments:
+          type: array
+          items:
+            type: object
+        loans:
+          type: array
+          items:
+            type: object
+        snapshots:
+          type: array
+          items:
+            type: object
+        lastModified:
+          type: string
+
+    QuoteResponse:
+      type: object
+      properties:
+        ticker:
+          type: string
+        price:
+          type: number
+        currency:
+          type: string
+        name:
+          type: string
+        updated:
+          type: string
+
+    MigrateRequest:
+      type: object
+      properties:
+        bankAccounts:
+          type: array
+          items:
+            type: object
+        salaries:
+          type: array
+          items:
+            type: object
+        creditCards:
+          type: array
+          items:
+            type: object
+        investments:
+          type: array
+          items:
+            type: object
+        loans:
+          type: array
+          items:
+            type: object
+        snapshots:
+          type: array
+          items:
+            type: object
+
