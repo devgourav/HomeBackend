@@ -186,3 +186,22 @@ Set via environment variables or `.env`:
 | `POCKETBASE_URL` | `http://127.0.0.1:8090` | PocketBase database instance URL |
 | `POCKETBASE_TOKEN` | `""` | Optional admin/user bearer authentication token |
 | `POCKETBASE_TIMEOUT` | `5s` | PocketBase HTTP request timeout |
+
+---
+
+## Docker & Container Registry (GHCR)
+
+### Build and Push Locally
+
+```bash
+# Build Docker image
+make docker-build
+
+# Push to GitHub Container Registry (ghcr.io)
+make docker-push
+```
+
+Or with custom registry/tags:
+```bash
+make docker-push REGISTRY=ghcr.io/devgourav IMAGE_TAG=latest
+```

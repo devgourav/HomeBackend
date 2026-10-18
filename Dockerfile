@@ -19,6 +19,9 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
 # Production stage (Ultra-minimal Alpine image)
 FROM alpine:latest
 
+LABEL org.opencontainers.image.source="https://github.com/DevGouravRepos/HomeBackend"
+LABEL org.opencontainers.image.description="Home Backend REST API"
+
 RUN apk --no-cache add ca-certificates tzdata curl && \
     addgroup -S appgroup && adduser -S appuser -G appgroup
 

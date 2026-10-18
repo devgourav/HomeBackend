@@ -3,6 +3,8 @@
 APP_NAME ?= home-backend
 BIN_DIR ?= bin
 MAIN_PATH ?= cmd/server/main.go
+REGISTRY ?= ghcr.io/devgouravrepos
+IMAGE_TAG ?= latest
 
 all: build
 
@@ -52,3 +54,8 @@ clean:
 ## docker-build: Build minimal Docker image
 docker-build:
 	docker build -t $(APP_NAME):latest .
+
+## docker-push: Build, tag, and push Docker image to GitHub Container Registry (ghcr.io)
+docker-push: docker-build
+	docker tag $(APP_NAME):latest $(REGISTRY)/$(APP_NAME):$(IMAGE_TAG)
+	docker push $(REGISTRY)/$(APP_NAME):$(IMAGE_TAG)
