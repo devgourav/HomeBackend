@@ -6,6 +6,8 @@ info:
 servers:
   - url: http://localhost:8080
     description: Local development server
+security:
+  - bearerAuth: []
 paths:
   /:
     get:
@@ -24,6 +26,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RootDiscoveryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -36,6 +40,7 @@ paths:
       operationId: getLiveness
       tags:
         - Health
+      security: []
       responses:
         '200':
           description: Service is alive
@@ -53,6 +58,7 @@ paths:
       operationId: getReadiness
       tags:
         - Health
+      security: []
       responses:
         '200':
           description: Service is ready
@@ -80,6 +86,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -107,6 +115,8 @@ paths:
                     type: boolean
                   data:
                     $ref: '#/components/schemas/PortfolioBundle'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '503':
           $ref: '#/components/schemas/ErrorResponse'
         '500':
@@ -138,6 +148,8 @@ paths:
                     type: boolean
                   data:
                     $ref: '#/components/schemas/QuoteResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           description: Quote not found
         '500':
@@ -168,6 +180,8 @@ paths:
                     type: boolean
                   data:
                     type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -178,6 +192,7 @@ paths:
       operationId: getOpenAPISpec
       tags:
         - Documentation
+      security: []
       responses:
         '200':
           description: OpenAPI specification file
@@ -193,6 +208,7 @@ paths:
       operationId: getDocsUI
       tags:
         - Documentation
+      security: []
       responses:
         '200':
           description: HTML API documentation
@@ -202,6 +218,12 @@ paths:
                 type: string
 
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Static API key passed as a Bearer token in the Authorization header.
+
   headers:
     X-Request-ID:
       description: Unique identifier for request tracing
@@ -210,6 +232,22 @@ components:
         example: 4eb810226d1ae63dfc649629
 
   responses:
+    Unauthorized:
+      description: Missing or invalid Bearer API key
+      headers:
+        WWW-Authenticate:
+          description: Bearer authentication challenge
+          schema:
+            type: string
+            example: Bearer realm="home-backend"
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error: unauthorized
+
     TooManyRequests:
       description: Rate limit exceeded
       content:

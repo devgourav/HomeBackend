@@ -167,4 +167,12 @@ func TestHelpers(t *testing.T) {
 			t.Errorf("expected 55, got %v", i)
 		}
 	})
+
+	t.Run("APIKey loaded from env", func(t *testing.T) {
+		t.Setenv("API_KEY", "  secret-test-key  ")
+		cfg := Load()
+		if cfg.APIKey != "secret-test-key" {
+			t.Errorf("expected trimmed APIKey 'secret-test-key', got %q", cfg.APIKey)
+		}
+	})
 }

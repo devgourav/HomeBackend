@@ -3,6 +3,7 @@ package main
 import (
 	"log/slog"
 	"os"
+	"strings"
 
 	"home-backend/internal/config"
 	"home-backend/internal/pocketbase"
@@ -26,6 +27,11 @@ func main() {
 	}
 	logger := slog.New(logHandler)
 	slog.SetDefault(logger)
+
+	if strings.TrimSpace(cfg.APIKey) == "" {
+		logger.Error("API_KEY is required to start the server")
+		os.Exit(1)
+	}
 
 	// 3. Initialize PocketBase Database Client with automatic authentication
 	pbClient := pocketbase.NewClient(cfg.PocketBaseURL, cfg.PocketBaseToken, cfg.PocketBaseTimeout)

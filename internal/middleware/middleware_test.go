@@ -1,10 +1,13 @@
 package middleware_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"home-backend/internal/middleware"
@@ -108,4 +111,93 @@ func TestCORS(t *testing.T) {
 	if rec.Header().Get("Access-Control-Allow-Origin") != "http://example.com" {
 		t.Errorf("expected allowed origin http://example.com, got %s", rec.Header().Get("Access-Control-Allow-Origin"))
 	}
+}
+
+func TestBearerAuth(t *testing.T) {
+	okHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+
+	t.Run("enforces bearer auth and public path exemptions", func(t *testing.T) {
+		var logBuf bytes.Buffer
+		logger := slog.New(slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn}))
+		handler := middleware.BearerAuth("super-secret-key", logger, "/healthz", "/docs")(okHandler)
+
+		tests := []struct {
+			name       string
+			method     string
+			path       string
+			authHeader string
+			wantStatus int
+		}{
+			{name: "public GET /healthz", method: http.MethodGet, path: "/healthz", wantStatus: http.StatusOK},
+			{name: "public HEAD /docs", method: http.MethodHead, path: "/docs", wantStatus: http.StatusOK},
+			{name: "POST to public path rejected without token", method: http.MethodPost, path: "/healthz", wantStatus: http.StatusUnauthorized},
+			{name: "missing header", method: http.MethodGet, path: "/api/v1/health", wantStatus: http.StatusUnauthorized},
+			{name: "wrong scheme", method: http.MethodGet, path: "/api/v1/health", authHeader: "Basic dXNlcjpwYXNz", wantStatus: http.StatusUnauthorized},
+			{name: "empty bearer token", method: http.MethodGet, path: "/api/v1/health", authHeader: "Bearer   ", wantStatus: http.StatusUnauthorized},
+			{name: "invalid token", method: http.MethodGet, path: "/api/v1/health", authHeader: "Bearer wrong-key", wantStatus: http.StatusUnauthorized},
+			{name: "valid token", method: http.MethodGet, path: "/api/v1/health", authHeader: "Bearer super-secret-key", wantStatus: http.StatusOK},
+			{name: "case-insensitive bearer scheme", method: http.MethodPost, path: "/api/v1/items", authHeader: "bearer   super-secret-key  ", wantStatus: http.StatusOK},
+		}
+
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				req := httptest.NewRequest(tc.method, tc.path, nil)
+				if tc.authHeader != "" {
+					req.Header.Set("Authorization", tc.authHeader)
+				}
+				rec := httptest.NewRecorder()
+				handler.ServeHTTP(rec, req)
+
+				if rec.Code != tc.wantStatus {
+					t.Fatalf("got status %d, want %d", rec.Code, tc.wantStatus)
+				}
+
+				if tc.wantStatus == http.StatusUnauthorized {
+					if got := rec.Header().Get("WWW-Authenticate"); got != `Bearer realm="home-backend"` {
+						t.Errorf("unexpected WWW-Authenticate header: %q", got)
+					}
+					var body struct {
+						Success bool   `json:"success"`
+						Error   string `json:"error"`
+					}
+					if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+						t.Fatalf("failed to parse 401 JSON: %v", err)
+					}
+					if body.Success || body.Error != "unauthorized" {
+						t.Errorf("unexpected 401 body: %+v", body)
+					}
+				}
+			})
+		}
+
+		if !strings.Contains(logBuf.String(), "unauthorized api request") {
+			t.Errorf("expected warn log on unauthorized request, got %q", logBuf.String())
+		}
+		if strings.Contains(logBuf.String(), "wrong-key") || strings.Contains(logBuf.String(), "super-secret-key") {
+			t.Errorf("logs must never contain token values")
+		}
+	})
+
+	t.Run("fails closed when configured key is empty", func(t *testing.T) {
+		handler := middleware.BearerAuth("", nil, "/healthz")(okHandler)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)
+		req.Header.Set("Authorization", "Bearer anything")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("expected 401 when apiKey is empty, got %d", rec.Code)
+		}
+
+		pubReq := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+		pubRec := httptest.NewRecorder()
+		handler.ServeHTTP(pubRec, pubReq)
+
+		if pubRec.Code != http.StatusOK {
+			t.Fatalf("expected public /healthz to remain 200, got %d", pubRec.Code)
+		}
+	})
 }

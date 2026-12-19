@@ -24,6 +24,7 @@ Built with **Go 1.27.1** using modern Go standard library enhancements (`net/htt
   - **Request ID**: Context-propagated tracing (`X-Request-ID`).
   - **CORS**: Configurable cross-origin resource sharing with preflight support.
   - **Security Headers**: Standard OWASP headers (`nosniff`, `DENY`, etc.).
+  - **Bearer API Key Auth**: Constant-time SHA-256 `Authorization: Bearer <API_KEY>` authentication with fail-fast startup validation.
   - **Token-Bucket Rate Limiter**: In-memory, per-IP rate limiting with automatic idle cleanup.
 - **Graceful Shutdown**:
   - Handles `SIGINT` and `SIGTERM` signals, completing in-flight requests and stopping background service lifecycles.
@@ -62,7 +63,10 @@ Built with **Go 1.27.1** using modern Go standard library enhancements (`net/htt
 - Go 1.22+ (configured with **Go 1.27.1**)
 
 ### 1. Run Server
+Ensure `API_KEY` is set in `.env` or your environment (the server fails fast on startup if `API_KEY` is empty):
+
 ```bash
+export API_KEY="$(openssl rand -hex 32)"
 make run
 ```
 Or directly:
@@ -86,6 +90,17 @@ make race
 make build-prod
 ```
 Creates a stripped, statically linked binary in `bin/home-backend`.
+
+---
+
+## Authentication
+
+All endpoints require an `Authorization: Bearer <API_KEY>` header except `GET`/`HEAD` requests to `/healthz`, `/readyz`, `/docs`, and `/openapi.yaml` (plus CORS `OPTIONS` preflight requests).
+
+Example:
+```bash
+curl -H "Authorization: Bearer $API_KEY" http://localhost:8080/api/v1/health
+```
 
 ---
 
@@ -181,6 +196,7 @@ Set via environment variables or `.env`:
 | `SERVER_WRITE_TIMEOUT` | `15s` | Maximum duration for writing response |
 | `SERVER_SHUTDOWN_TIMEOUT` | `10s` | Maximum duration to wait during graceful shutdown |
 | `CORS_ALLOWED_ORIGINS` | `*` | Allowed CORS origins (comma-separated) |
+| `API_KEY` | *(required)* | Static Bearer API key for endpoint authentication |
 | `RATE_LIMIT_RPS` | `100` | Rate limiter tokens added per second per IP |
 | `RATE_LIMIT_BURST` | `200` | Rate limiter maximum burst per IP |
 | `POCKETBASE_URL` | `http://127.0.0.1:8090` | PocketBase database instance URL |

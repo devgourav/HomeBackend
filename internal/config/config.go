@@ -23,6 +23,7 @@ type Config struct {
 	CORSAllowedOrigins       []string
 	RateLimitRPS             float64
 	RateLimitBurst           int
+	APIKey                   string
 	PocketBaseURL            string
 	PocketBaseToken          string
 	PocketBaseTimeout        time.Duration
@@ -48,6 +49,7 @@ func Load() *Config {
 		CORSAllowedOrigins:       parseCSV(getEnv("CORS_ALLOWED_ORIGINS", "*")),
 		RateLimitRPS:             getEnvFloat("RATE_LIMIT_RPS", 100),
 		RateLimitBurst:           getEnvInt("RATE_LIMIT_BURST", 200),
+		APIKey:                   getEnv("API_KEY", ""),
 		PocketBaseURL:            getEnv("POCKETBASE_URL", "http://127.0.0.1:8090"),
 		PocketBaseToken:          getEnv("POCKETBASE_TOKEN", ""),
 		PocketBaseTimeout:        getEnvDuration("POCKETBASE_TIMEOUT", 5*time.Second),

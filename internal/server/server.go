@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"home-backend/api"
@@ -50,8 +51,10 @@ func (s *Server) SetupRoutes() http.Handler {
 
 	// Build middleware chain (outermost to innermost)
 	rateLimiter := middleware.NewRateLimiter(s.cfg.RateLimitRPS, s.cfg.RateLimitBurst)
+	publicPaths := []string{"/healthz", "/readyz", "/docs", "/openapi.yaml"}
 
 	handler := http.Handler(s.mux)
+	handler = middleware.BearerAuth(s.cfg.APIKey, s.logger, publicPaths...)(handler)
 	handler = rateLimiter.Middleware()(handler)
 	handler = middleware.Logger(s.logger)(handler)
 	handler = middleware.CORS(s.cfg.CORSAllowedOrigins)(handler)
@@ -125,6 +128,10 @@ func (s *Server) handleDocs(w http.ResponseWriter, r *http.Request) {
 
 // Run starts the HTTP server and manages graceful shutdown.
 func (s *Server) Run() error {
+	if strings.TrimSpace(s.cfg.APIKey) == "" {
+		return errors.New("API_KEY configuration is required")
+	}
+
 	handler := s.SetupRoutes()
 
 	s.httpSrv = &http.Server{
