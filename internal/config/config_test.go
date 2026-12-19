@@ -80,6 +80,35 @@ TEST_LOAD_D=delta # with comment
 }
 
 func TestConfigLoadAndAddress(t *testing.T) {
+	tmpDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tmpDir, "go.mod"), []byte("module test\n"), 0644); err != nil {
+		t.Fatalf("failed to write go.mod marker: %v", err)
+	}
+	envContent := `
+POCKETBASE_URL=http://10.0.0.5:8090
+POCKETBASE_AUTH_IDENTITY=ci-user@example.com
+POCKETBASE_AUTH_PASSWORD=ci-test-password
+API_KEY=ci-test-api-key
+`
+	if err := os.WriteFile(filepath.Join(tmpDir, ".env"), []byte(envContent), 0644); err != nil {
+		t.Fatalf("failed to write temp .env: %v", err)
+	}
+
+	// Isolate environment variables so neither local process env nor CI secrets interfere.
+	for _, key := range []string{"POCKETBASE_URL", "POCKETBASE_AUTH_IDENTITY", "POCKETBASE_AUTH_PASSWORD", "API_KEY"} {
+		prev, existed := os.LookupEnv(key)
+		_ = os.Unsetenv(key)
+		t.Cleanup(func() {
+			if existed {
+				_ = os.Setenv(key, prev)
+			} else {
+				_ = os.Unsetenv(key)
+			}
+		})
+	}
+
+	t.Chdir(tmpDir)
+
 	cfg := Load()
 	if cfg == nil {
 		t.Fatal("Load returned nil")
@@ -89,15 +118,17 @@ func TestConfigLoadAndAddress(t *testing.T) {
 		t.Errorf("expected Address to be %s:%s, got %s", cfg.Host, cfg.Port, cfg.Address())
 	}
 
-	// PocketBase credentials from .env should be loaded
-	if cfg.PocketBaseURL != "http://192.168.1.15:8090" {
+	if cfg.PocketBaseURL != "http://10.0.0.5:8090" {
 		t.Errorf("expected PocketBaseURL to be loaded from .env, got %s", cfg.PocketBaseURL)
 	}
-	if cfg.PocketBaseAuthIdentity != "dgourav1992+pdb1@gmail.com" {
+	if cfg.PocketBaseAuthIdentity != "ci-user@example.com" {
 		t.Errorf("expected PocketBaseAuthIdentity to be loaded from .env, got %s", cfg.PocketBaseAuthIdentity)
 	}
-	if cfg.PocketBaseAuthPassword != "pdbp2ssw0rd" {
+	if cfg.PocketBaseAuthPassword != "ci-test-password" {
 		t.Errorf("expected PocketBaseAuthPassword to be loaded from .env, got %s", cfg.PocketBaseAuthPassword)
+	}
+	if cfg.APIKey != "ci-test-api-key" {
+		t.Errorf("expected APIKey to be loaded from .env, got %s", cfg.APIKey)
 	}
 }
 
