@@ -207,6 +207,16 @@ Set via environment variables or `.env`:
 
 ## Docker & Container Registry (GHCR)
 
+### GitHub Actions CI/CD
+
+The workflow in [.github/workflows/docker-publish.yml](.github/workflows/docker-publish.yml) runs on pushes/PRs to `main`, `v*.*.*` tags, and manual dispatch:
+
+1. **Test & Build Check**: Runs `go vet ./...`, `go test -v -race ./...`, and verifies the static Linux production build.
+2. **Docker Build & Auth Smoke Test**: Builds the container image, verifies fail-fast exit when `API_KEY` is missing, and verifies `/healthz` (`200`), unauthenticated `/api/v1/health` (`401`), and authenticated `/api/v1/health` (`200`) using `secrets.API_KEY`.
+3. **Deploy Image to GHCR**: On `push` and `workflow_dispatch`, publishes multi-arch (`linux/amd64`, `linux/arm64`) images to `ghcr.io` (without embedding `API_KEY` in the image).
+
+Configure `API_KEY` in your GitHub repository under **Settings -> Secrets and variables -> Actions -> New repository secret** before running the workflow.
+
 ### Build and Push Locally
 
 ```bash

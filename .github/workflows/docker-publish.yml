@@ -1,4 +1,4 @@
-name: Docker Build & Publish
+name: CI & Deploy to GitHub Packages
 
 on:
   push:
@@ -12,8 +12,123 @@ env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
 
+permissions:
+  contents: read
+
 jobs:
+  test:
+    name: Test & Build Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run test suite
+        env:
+          API_KEY: ${{ secrets.API_KEY }}
+        run: go test -v -race ./...
+
+      - name: Check production Go build
+        run: CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -trimpath -o /tmp/home-backend ./cmd/server
+
+  docker-smoke-test:
+    name: Docker Build & Auth Smoke Test
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate API_KEY secret
+        env:
+          API_KEY: ${{ secrets.API_KEY }}
+        run: |
+          if [ -z "$API_KEY" ]; then
+            echo "::error::API_KEY GitHub Actions secret is not set."
+            exit 1
+          fi
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image for smoke test
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: home-backend:ci-smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Verify fail-fast startup without API_KEY
+        run: |
+          if docker run --rm home-backend:ci-smoke >/tmp/failfast.log 2>&1; then
+            echo "::error::Container started without API_KEY; expected fail-fast exit."
+            cat /tmp/failfast.log
+            exit 1
+          fi
+
+      - name: Smoke test authenticated endpoints
+        env:
+          API_KEY: ${{ secrets.API_KEY }}
+        run: |
+          CONTAINER_ID=""
+          cleanup() {
+            if [ -n "$CONTAINER_ID" ]; then
+              docker rm -f "$CONTAINER_ID" >/dev/null 2>&1 || true
+            fi
+          }
+          trap cleanup EXIT
+
+          CONTAINER_ID=$(docker run -d -p 127.0.0.1:8080:8080 \
+            -e APP_ENV=production \
+            -e API_KEY="$API_KEY" \
+            home-backend:ci-smoke)
+
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8080/healthz >/dev/null 2>&1; then
+              break
+            fi
+            if [ "$i" -eq 20 ]; then
+              echo "::error::Container failed healthcheck"
+              docker logs "$CONTAINER_ID"
+              exit 1
+            fi
+            sleep 0.5
+          done
+
+          UNAUTH_CODE=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/health)
+          if [ "$UNAUTH_CODE" != "401" ]; then
+            echo "::error::Expected 401 for unauthenticated /api/v1/health, got $UNAUTH_CODE"
+            exit 1
+          fi
+
+          AUTH_CODE=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $API_KEY" \
+            http://127.0.0.1:8080/api/v1/health)
+          if [ "$AUTH_CODE" != "200" ]; then
+            echo "::error::Expected 200 for authenticated /api/v1/health, got $AUTH_CODE"
+            exit 1
+          fi
+
   build-and-push:
+    name: Deploy Image to GHCR
+    needs: [test, docker-smoke-test]
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -30,7 +145,6 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry
-        if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
@@ -54,7 +168,7 @@ jobs:
           context: .
           file: ./Dockerfile
           platforms: linux/amd64,linux/arm64
-          push: ${{ github.event_name != 'pull_request' }}
+          push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
